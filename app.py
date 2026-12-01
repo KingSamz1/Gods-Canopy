@@ -8,17 +8,16 @@ import streamlit as st
 from supabase import create_client
 
 st.set_page_config(
-    page_title="God's Canopy | Seguku Expansion",
+    page_title="God's Canopy | Nalumunye Jomai Estate Expansion",
     page_icon="🌤️",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
 SCHOOL = "God's Canopy Children's Center & Day Care"
-PROJECT = "Seguku Expansion Project"
+PROJECT = "Nalumunye Jomai Estate Expansion Project"
 TARGET_UGX = 10_000_000
 MTN_NUMBER = "0784734615"
-AIRTEL_NUMBER = "0730457113"
 ASSETS = Path(__file__).parent / "assets"
 
 st.markdown("""
@@ -123,14 +122,14 @@ def show_public_page(db):
     with middle:
         st.markdown('<div class="eyebrow">A call to stand together</div>', unsafe_allow_html=True)
         st.markdown('<div class="hero-title">God’s Canopy</div>', unsafe_allow_html=True)
-        st.markdown(f'<div class="hero-sub">Children’s Center & Day Care</div><div style="color:#df1674;font-weight:800;margin-top:.35rem">NEW VENUE • SEGUKU | EXPANSION PROJECT</div>', unsafe_allow_html=True)
-        st.caption("Mrs Alice Mugerwa • Project lead")
+        st.markdown(f'<div class="hero-sub">Children’s Center & Day Care</div><div style="color:#df1674;font-weight:800;margin-top:.35rem">NEW VENUE • NALUMUNYE JOMAI ESTATE | EXPANSION PROJECT</div>', unsafe_allow_html=True)
+        st.caption("Miss Alice Jackie Mugerwa • Project lead")
     with right:
         logo = ASSETS / "gods_canopy_logo.png"
         if logo.exists():
             st.image(str(logo), width="stretch")
 
-    st.markdown("<div class='callout'><b>Dear Brethren,</b><br/>I humbly invite you to stand with me in faith, love and partnership as we expand God's Canopy Children's Center & Day Care at our new venue in Seguku. The school must vacate its current premises soon, and your support will help us prepare a safe, welcoming and nurturing place where children can learn, grow and thrive.</div>", unsafe_allow_html=True)
+    st.markdown("<div class='callout'><b>Dear Brethren,</b><br/>I humbly invite you to stand with me in faith, love and partnership as we expand God's Canopy Children's Center & Day Care at our new venue in Nalumunye Jomai Estate. Your support will help us prepare a safe, welcoming and nurturing place where children can learn, grow and thrive.</div>", unsafe_allow_html=True)
     st.write("")
 
     try:
@@ -157,7 +156,7 @@ def show_public_page(db):
         full_name = st.text_input("Full name *", max_chars=100, placeholder="Enter your full name")
         phone = st.text_input("WhatsApp / mobile number *", max_chars=20, placeholder="e.g. 07XXXXXXXX")
         amount_text = st.text_input("Pledge amount (UGX) *", placeholder="e.g. 100000")
-        method = st.radio("Preferred contribution channel", ["MTN Mobile Money", "Airtel Money", "Either / not decided"], horizontal=True)
+        method = st.radio("Preferred contribution channel", ["MTN Mobile Money", "Not decided"], horizontal=True)
         note = st.text_area("Optional message to Mrs Alice", max_chars=500, placeholder="Write a short encouragement (optional)")
         submitted = st.form_submit_button("Submit my pledge", type="primary", width="stretch")
 
@@ -371,7 +370,7 @@ def show_admin_page(db):
         with st.form("payment_form", clear_on_submit=True):
             chosen = st.selectbox("Select supporter / pledge", list(pledge_options.keys()))
             payment_amount = st.number_input("Amount received (UGX)", min_value=1, step=1000, value=10000)
-            payment_method = st.selectbox("Payment channel", ["MTN Mobile Money", "Airtel Money", "Cash / Bank / Other"])
+            payment_method = st.selectbox("Payment channel", ["MTN Mobile Money", "Cash / Bank / Other"])
             transaction_ref = st.text_input("Mobile Money transaction ID / receipt reference")
             payment_day = st.date_input("Date payment was received", value=date.today())
             recorded_by = st.text_input("Recorded by", placeholder="Administrator's name")
