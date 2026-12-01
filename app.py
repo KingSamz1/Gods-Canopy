@@ -1,25 +1,53 @@
 import os
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
+
 import pandas as pd
 import streamlit as st
 from supabase import create_client
 
 st.set_page_config(
-    page_title="God's Canopy Fundraising",
+    page_title="God's Canopy | Seguku Expansion",
     page_icon="🌤️",
     layout="wide",
+    initial_sidebar_state="expanded",
 )
 
 SCHOOL = "God's Canopy Children's Center & Day Care"
+PROJECT = "Seguku Expansion Project"
+TARGET_UGX = 10_000_000
 MTN_NUMBER = "0784734615"
 AIRTEL_NUMBER = "0730457113"
+ASSETS = Path(__file__).parent / "assets"
+
+st.markdown("""
+<style>
+:root { --navy:#082b78; --blue:#1456b8; --pink:#df1674; --gold:#ffd323; }
+.block-container {padding-top:1.5rem; padding-bottom:2.5rem; max-width:1180px;}
+.hero-title {color:#082b78; font-size:clamp(2rem,4vw,3.2rem); font-weight:850; line-height:1.05; margin:0;}
+.hero-sub {color:#173b83; font-size:1.12rem; font-weight:650; margin-top:.35rem;}
+.eyebrow {color:#d41470; font-weight:800; letter-spacing:.08em; text-transform:uppercase; font-size:.78rem;}
+.target-card {background:linear-gradient(110deg,#082b78,#1456b8); color:white; padding:1.2rem 1.4rem; border-radius:18px; border:3px solid #ffd323;}
+.target-label {font-size:.9rem; font-weight:700; opacity:.92;}
+.target-number {font-size:clamp(1.8rem,4vw,2.7rem); font-weight:900; color:#ffdf32; line-height:1.15;}
+.metric-card {background:#f4f7ff; border:1px solid #d8e3fb; border-radius:14px; padding:1rem; min-height:112px;}
+.metric-label {color:#43577f; font-size:.82rem; font-weight:700;}
+.metric-value {color:#082b78; font-size:1.35rem; font-weight:850; margin-top:.25rem;}
+.section-heading {color:#082b78; font-size:1.35rem; font-weight:850;}
+.callout {background:#fff7d6; border-left:5px solid #f0bd00; padding:1rem; border-radius:10px;}
+.stButton>button[kind="primaryFormSubmit"], .stFormSubmitButton>button {background:#df1674; border:0; color:white; font-weight:800;}
+.small-muted {color:#63718c; font-size:.82rem;}
+</style>
+""", unsafe_allow_html=True)
+
 
 def get_secret(section, key, default=None):
     try:
         return st.secrets[section][key]
     except Exception:
-        return os.getenv(key.upper(), default)
+        return os.getenv(f"{section}_{key}".upper(), default)
+
 
 @st.cache_resource
 def get_supabase():
@@ -29,54 +57,106 @@ def get_supabase():
         return None
     return create_client(url, key)
 
+
 def money(value):
     try:
-        return f"UGX {float(value):,.0f}"
+        return f"UGX {int(float(value)):,.0f}"
     except (TypeError, ValueError):
         return "UGX 0"
 
-def load_data():
-    db = get_supabase()
+
+def load_data(db):
     pledges = db.table("pledges").select("*").order("created_at", desc=True).execute().data or []
     payments = db.table("payments").select("*").order("payment_date", desc=True).execute().data or []
     return pd.DataFrame(pledges), pd.DataFrame(payments)
 
-def admin_logged_in():
-    return st.session_state.get("admin_logged_in", False)
+
+def campaign_totals(pledges, payments):
+    pledged = 0
+    received = 0
+    supporters = len(pledges)
+    paid_by_pledge = {}
+    if not pledges.empty and "pledge_amount" in pledges:
+        pledged = int(pd.to_numeric(pledges["pledge_amount"], errors="coerce").fillna(0).sum())
+    if not payments.empty and "amount" in payments:
+        payments = payments.copy()
+        payments["amount"] = pd.to_numeric(payments["amount"], errors="coerce").fillna(0)
+        received = int(payments["amount"].sum())
+        if "pledge_id" in payments:
+            paid_by_pledge = payments.groupby("pledge_id")["amount"].sum().to_dict()
+    return pledged, received, supporters, paid_by_pledge
+
+
+def show_progress(pledged, received, supporters, compact=False):
+    remaining = max(TARGET_UGX - received, 0)
+    percent = min(received / TARGET_UGX, 1.0) if TARGET_UGX else 0
+    st.markdown(
+        f'''<div class="target-card">
+        <div class="target-label">PROJECT FUNDRAISING TARGET</div>
+        <div class="target-number">{money(TARGET_UGX)}</div>
+        <div style="font-size:.88rem;opacity:.95">Ten Million Uganda Shillings • {PROJECT}</div>
+        </div>''',
+        unsafe_allow_html=True,
+    )
+    st.write("")
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        st.markdown(f'<div class="metric-card"><div class="metric-label">TOTAL PLEDGED</div><div class="metric-value">{money(pledged)}</div></div>', unsafe_allow_html=True)
+    with c2:
+        st.markdown(f'<div class="metric-card"><div class="metric-label">MONEY RECEIVED</div><div class="metric-value">{money(received)}</div></div>', unsafe_allow_html=True)
+    with c3:
+        st.markdown(f'<div class="metric-card"><div class="metric-label">SUPPORTERS</div><div class="metric-value">{supporters:,}</div></div>', unsafe_allow_html=True)
+    st.write("")
+    st.progress(percent, text=f"{percent * 100:.1f}% of the UGX 10,000,000 target received")
+    st.caption(f"{money(remaining)} still needed to reach the target. Progress is based on verified payments, not pledges.")
+
 
 def show_public_page(db):
-    st.title("🌤️ God's Canopy Fundraising Pledge")
-    st.subheader("Seguku Expansion Project")
-    st.info("URGENT: We have only three weeks to relocate from our current premises.")
-    st.markdown(
-        f"""**Dear Brethren,**
+    # Branding row
+    left, middle, right = st.columns([1.05, 3.8, 1.05], vertical_alignment="center")
+    with left:
+        portrait = ASSETS / "mrs_alice_mugerwa.jpg"
+        if portrait.exists():
+            st.image(str(portrait), use_container_width=True)
+    with middle:
+        st.markdown('<div class="eyebrow">A call to stand together</div>', unsafe_allow_html=True)
+        st.markdown('<div class="hero-title">God’s Canopy</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="hero-sub">Children’s Center & Day Care</div><div style="color:#df1674;font-weight:800;margin-top:.35rem">NEW VENUE • SEGUKU | EXPANSION PROJECT</div>', unsafe_allow_html=True)
+        st.caption("Mrs Alice Mugerwa • Project lead")
+    with right:
+        logo = ASSETS / "gods_canopy_logo.png"
+        if logo.exists():
+            st.image(str(logo), use_container_width=True)
 
-        I humbly invite you to stand with me in faith, love and partnership as we
-        expand **{SCHOOL}** at our new venue in Seguku.
+    st.markdown("<div class='callout'><b>Dear Brethren,</b><br/>I humbly invite you to stand with me in faith, love and partnership as we expand God's Canopy Children's Center & Day Care at our new venue in Seguku. The school must vacate its current premises soon, and your support will help us prepare a safe, welcoming and nurturing place where children can learn, grow and thrive.</div>", unsafe_allow_html=True)
+    st.write("")
 
-        This vision is bigger than one person. Together, we can create a safe,
-        welcoming and nurturing place where children can learn, grow and thrive.
+    try:
+        pledges, payments = load_data(db)
+        pledged, received, supporters, _ = campaign_totals(pledges, payments)
+        show_progress(pledged, received, supporters)
+    except Exception as exc:
+        st.warning("Live fundraising figures are temporarily unavailable. You can still submit your pledge.")
+        st.caption(f"Dashboard detail: {exc}")
 
-        Your support will help us secure and prepare a better learning space,
-        improve early-learning and day-care facilities, and sustain a
-        Christ-centred environment for the children."""
-    )
-    st.markdown("### Why your support matters")
-    st.markdown(
-        "- A bigger, safer and better learning environment.\n"
-        "- Improved facilities for early learning and day care.\n"
-        "- A nurturing environment where children can develop and flourish.\n"
-        "- Help to meet the urgent relocation deadline and continue the school's work."
-    )
-    st.markdown("---")
-    st.markdown("### Make your pledge")
-    st.caption("Your pledge is recorded separately from payments. You can make one or more payments later.")
+    st.markdown('<div class="section-heading">Why your support matters</div>', unsafe_allow_html=True)
+    w1, w2, w3 = st.columns(3)
+    with w1:
+        st.markdown("**🏫 A better learning space**\n\nHelp create a bigger, safer and more welcoming environment for children.")
+    with w2:
+        st.markdown("**📚 Improved facilities**\n\nSupport better early-learning and day-care facilities for daily care and development.")
+    with w3:
+        st.markdown("**💛 Protect the vision**\n\nHelp the school relocate and continue providing a nurturing, Christ-centred environment.")
+
+    st.divider()
+    st.markdown('<div class="section-heading">Make your pledge</div>', unsafe_allow_html=True)
+    st.caption("Enter your details and the amount you would like to contribute. You may pay in one instalment or several instalments.")
     with st.form("pledge_form", clear_on_submit=True):
         full_name = st.text_input("Full name *", max_chars=100, placeholder="Enter your full name")
         phone = st.text_input("WhatsApp / mobile number *", max_chars=20, placeholder="e.g. 07XXXXXXXX")
         amount_text = st.text_input("Pledge amount (UGX) *", placeholder="e.g. 100000")
-        method = st.selectbox("Preferred contribution channel", ["MTN Mobile Money", "Airtel Money", "Either / not decided"])
-        note = st.text_area("Optional message", max_chars=500, placeholder="A short message to Mrs Alice (optional)")
+        method = st.radio("Preferred contribution channel", ["MTN Mobile Money", "Airtel Money", "Either / not decided"], horizontal=True)
+        note = st.text_area("Optional message to Mrs Alice", max_chars=500, placeholder="Write a short encouragement (optional)")
         submitted = st.form_submit_button("Submit my pledge", type="primary", use_container_width=True)
 
     if submitted:
@@ -109,29 +189,26 @@ def show_public_page(db):
                 pledge_ref = row.get("id", "submitted")
                 st.success("Thank you! Your pledge has been recorded.")
                 st.write(f"**Your pledge reference:** `{pledge_ref}`")
-                st.markdown(
-                    f"Please send your contribution to one of these numbers:\n\n"
-                    f"- **MTN Mobile Money:** {MTN_NUMBER}\n"
-                    f"- **Airtel Money:** {AIRTEL_NUMBER}"
-                )
-                st.warning("After payment, please share the Mobile Money transaction confirmation with Mrs Alice. Never share your Mobile Money PIN.")
+                st.markdown(f"**Send your contribution to:**\n\n- MTN Mobile Money: **{MTN_NUMBER}**\n- Airtel Money: **{AIRTEL_NUMBER}**")
+                st.info("After paying, please send the Mobile Money confirmation to Mrs Alice so the payment can be verified and recorded. Never share your Mobile Money PIN.")
             except Exception as exc:
                 st.error("We could not save your pledge. Please try again or contact Mrs Alice.")
                 st.caption(f"Technical detail: {exc}")
 
-    st.markdown("---")
-    st.markdown("### How to contribute")
-    c1, c2 = st.columns(2)
-    with c1:
-        st.metric("MTN Mobile Money", MTN_NUMBER)
-    with c2:
-        st.metric("Airtel Money", AIRTEL_NUMBER)
-    st.caption("WhatsApp or call: 0784734615 / 0730457113")
-    st.caption("Payments are verified and entered by the campaign administrator. A submitted pledge is not automatically a confirmed payment.")
+    st.divider()
+    st.markdown('<div class="section-heading">Send your contribution</div>', unsafe_allow_html=True)
+    p1, p2 = st.columns(2)
+    with p1:
+        st.markdown(f"**🟡 MTN Mobile Money**\n\n### {MTN_NUMBER}")
+    with p2:
+        st.markdown(f"**🔴 Airtel Money**\n\n### {AIRTEL_NUMBER}")
+    st.markdown(f"**WhatsApp or call:** {MTN_NUMBER} / {AIRTEL_NUMBER}")
+    st.caption("Pledges and payments are recorded separately. Only payments checked by the campaign administrator count towards the amount received.")
+
 
 def show_admin_page(db):
     st.title("🔐 Campaign administration")
-    if not admin_logged_in():
+    if not st.session_state.get("admin_logged_in", False):
         st.write("This area is for authorised campaign administrators only.")
         with st.form("admin_login"):
             password = st.text_input("Administrator password", type="password")
@@ -141,48 +218,31 @@ def show_admin_page(db):
             if expected and password == expected:
                 st.session_state.admin_logged_in = True
                 st.rerun()
-            else:
-                st.error("Incorrect password or administrator password not configured.")
+            st.error("Incorrect password or administrator password not configured.")
         return
 
     top1, top2 = st.columns([5, 1])
     with top1:
-        st.caption("Signed in to the private campaign register.")
+        st.caption("Private supporter register and verified payment records.")
     with top2:
         if st.button("Log out"):
             st.session_state.admin_logged_in = False
             st.rerun()
 
     try:
-        pledges, payments = load_data()
+        pledges, payments = load_data(db)
     except Exception as exc:
-        st.error("Could not load campaign records. Check the Supabase connection and database setup.")
+        st.error("Could not load campaign records. Check Supabase connection and permissions.")
         st.caption(str(exc))
         return
 
-    if pledges.empty:
-        total_pledged = 0
-        total_paid = 0
-        supporters = 0
-        paid_by_pledge = {}
-    else:
-        pledges["pledge_amount"] = pd.to_numeric(pledges["pledge_amount"], errors="coerce").fillna(0)
-        total_pledged = pledges["pledge_amount"].sum()
-        supporters = len(pledges)
-        paid_by_pledge = {}
-        if not payments.empty:
-            payments["amount"] = pd.to_numeric(payments["amount"], errors="coerce").fillna(0)
-            paid_by_pledge = payments.groupby("pledge_id")["amount"].sum().to_dict()
-        total_paid = sum(paid_by_pledge.values())
-
+    total_pledged, total_paid, supporters, paid_by_pledge = campaign_totals(pledges, payments)
     outstanding = max(total_pledged - total_paid, 0)
-    a, b, c, d = st.columns(4)
-    a.metric("Supporters", f"{supporters:,}")
-    b.metric("Total pledged", money(total_pledged))
-    c.metric("Payments received", money(total_paid))
-    d.metric("Outstanding", money(outstanding))
+    show_progress(total_pledged, total_paid, supporters)
+    st.metric("Unpaid / outstanding pledge balance", money(outstanding))
 
-    st.markdown("### Record a payment")
+    st.divider()
+    st.markdown('<div class="section-heading">Record a verified payment</div>', unsafe_allow_html=True)
     if pledges.empty:
         st.info("No pledges have been submitted yet.")
     else:
@@ -215,63 +275,55 @@ def show_admin_page(db):
                 st.error("Payment could not be saved.")
                 st.caption(str(exc))
 
-    st.markdown("---")
-    st.markdown("### Pledge register")
+    st.divider()
+    st.markdown('<div class="section-heading">Pledge register</div>', unsafe_allow_html=True)
     if not pledges.empty:
-        pledges["amount_paid"] = pledges["id"].astype(str).map(
-            lambda x: paid_by_pledge.get(x, 0)
-        )
+        pledges = pledges.copy()
+        pledges["pledge_amount"] = pd.to_numeric(pledges["pledge_amount"], errors="coerce").fillna(0)
+        pledges["amount_paid"] = pledges["id"].astype(str).map(lambda x: paid_by_pledge.get(x, 0))
         pledges["balance"] = (pledges["pledge_amount"] - pledges["amount_paid"]).clip(lower=0)
         pledges["payment_status"] = pledges.apply(
-            lambda r: "Unpaid" if r["amount_paid"] <= 0 else ("Paid" if r["balance"] <= 0 else "Partially paid"),
-            axis=1,
+            lambda r: "Unpaid" if r["amount_paid"] <= 0 else ("Paid" if r["balance"] <= 0 else "Partially paid"), axis=1
         )
-        display_cols = ["created_at", "full_name", "phone", "pledge_amount", "amount_paid", "balance", "payment_status", "preferred_method", "id"]
-        display = pledges[[c for c in display_cols if c in pledges.columns]].copy()
-        display = display.rename(columns={
+        cols = ["created_at", "full_name", "phone", "pledge_amount", "amount_paid", "balance", "payment_status", "preferred_method", "id"]
+        display = pledges[[c for c in cols if c in pledges.columns]].copy().rename(columns={
             "created_at": "Date pledged", "full_name": "Supporter", "phone": "Phone",
             "pledge_amount": "Pledged (UGX)", "amount_paid": "Paid (UGX)",
             "balance": "Balance (UGX)", "payment_status": "Payment status",
             "preferred_method": "Preferred method", "id": "Pledge ID",
         })
         st.dataframe(display, use_container_width=True, hide_index=True)
-        st.download_button(
-            "Download pledge register (CSV)",
-            data=display.to_csv(index=False).encode("utf-8-sig"),
-            file_name="gods_canopy_pledge_register.csv",
-            mime="text/csv",
-            use_container_width=True,
-        )
-
-    st.markdown("### Payment history")
-    if payments.empty:
-        st.caption("No payments have been recorded yet.")
+        st.download_button("Download pledge register (CSV)", display.to_csv(index=False).encode("utf-8-sig"), "gods_canopy_pledge_register.csv", "text/csv")
     else:
+        st.info("No pledge records yet.")
+
+    st.markdown('<div class="section-heading">Payment history</div>', unsafe_allow_html=True)
+    if not payments.empty:
+        payments = payments.copy()
         if not pledges.empty:
             name_map = dict(zip(pledges["id"].astype(str), pledges["full_name"]))
             payments["supporter"] = payments["pledge_id"].astype(str).map(name_map).fillna("Unknown")
         st.dataframe(payments, use_container_width=True, hide_index=True)
-        st.download_button(
-            "Download payment history (CSV)",
-            data=payments.to_csv(index=False).encode("utf-8-sig"),
-            file_name="gods_canopy_payment_history.csv",
-            mime="text/csv",
-            use_container_width=True,
-        )
+        st.download_button("Download payment history (CSV)", payments.to_csv(index=False).encode("utf-8-sig"), "gods_canopy_payment_history.csv", "text/csv")
+    else:
+        st.caption("No payments have been recorded yet.")
+
 
 def main():
+    st.sidebar.image(str(ASSETS / "gods_canopy_logo.png"), use_container_width=True)
     st.sidebar.title("God's Canopy")
-    page = st.sidebar.radio("Navigate", ["Make a pledge", "Admin dashboard"])
+    page = st.sidebar.radio("Navigate", ["Campaign & Make a Pledge", "Admin Dashboard"])
     db = get_supabase()
     if db is None:
         st.error("Database connection is not configured yet.")
-        st.markdown("Add your Supabase URL and service role key in `.streamlit/secrets.toml` locally or in Streamlit Community Cloud → App settings → Secrets.")
-        st.code('[supabase]\nurl = "https://YOUR-PROJECT.supabase.co"\nservice_role_key = "YOUR-SERVICE-ROLE-KEY"\n\n[admin]\npassword = "CREATE-A-STRONG-ADMIN-PASSWORD"', language="toml")
+        st.markdown("Add your Supabase URL and service-role API key in `.streamlit/secrets.toml` locally or in Streamlit Community Cloud → App settings → Secrets.")
+        st.code('[supabase]\nurl = "https://YOUR-PROJECT.supabase.co"\nservice_role_key = "YOUR-SUPABASE-SECRET-API-KEY"\n\n[admin]\npassword = "YOUR-STRONG-ADMIN-PASSWORD"', language="toml")
         st.stop()
-    if page == "Make a pledge":
+    if page == "Campaign & Make a Pledge":
         show_public_page(db)
     else:
         show_admin_page(db)
+
 
 if __name__ == "__main__":
     main()
