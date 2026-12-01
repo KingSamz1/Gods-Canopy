@@ -23,21 +23,23 @@ ASSETS = Path(__file__).parent / "assets"
 
 st.markdown("""
 <style>
-:root { --navy:#082b78; --blue:#1456b8; --pink:#df1674; --gold:#ffd323; }
+/* Use Streamlit's active theme variables so the page stays readable in light and dark mode. */
 .block-container {padding-top:1.5rem; padding-bottom:2.5rem; max-width:1180px;}
-.hero-title {color:#082b78; font-size:clamp(2rem,4vw,3.2rem); font-weight:850; line-height:1.05; margin:0;}
-.hero-sub {color:#173b83; font-size:1.12rem; font-weight:650; margin-top:.35rem;}
-.eyebrow {color:#d41470; font-weight:800; letter-spacing:.08em; text-transform:uppercase; font-size:.78rem;}
-.target-card {background:linear-gradient(110deg,#082b78,#1456b8); color:white; padding:1.2rem 1.4rem; border-radius:18px; border:3px solid #ffd323;}
-.target-label {font-size:.9rem; font-weight:700; opacity:.92;}
+.stApp {color:var(--text-color);}
+.hero-title {color:var(--text-color) !important; font-size:clamp(2rem,4vw,3.2rem); font-weight:850; line-height:1.05; margin:0;}
+.hero-sub {color:var(--text-color) !important; opacity:.92; font-size:1.12rem; font-weight:650; margin-top:.35rem;}
+.eyebrow {color:var(--primary-color,#df1674); font-weight:800; letter-spacing:.08em; text-transform:uppercase; font-size:.78rem;}
+.target-card {background:linear-gradient(110deg,#082b78,#1456b8); color:#ffffff; padding:1.2rem 1.4rem; border-radius:18px; border:3px solid #ffd323;}
+.target-label {font-size:.9rem; font-weight:700; color:#ffffff; opacity:.96;}
 .target-number {font-size:clamp(1.8rem,4vw,2.7rem); font-weight:900; color:#ffdf32; line-height:1.15;}
-.metric-card {background:#f4f7ff; border:1px solid #d8e3fb; border-radius:14px; padding:1rem; min-height:112px;}
-.metric-label {color:#43577f; font-size:.82rem; font-weight:700;}
-.metric-value {color:#082b78; font-size:1.35rem; font-weight:850; margin-top:.25rem;}
-.section-heading {color:#082b78; font-size:1.35rem; font-weight:850;}
-.callout {background:#fff7d6; border-left:5px solid #f0bd00; padding:1rem; border-radius:10px;}
+.metric-card {background:var(--secondary-background-color); color:var(--text-color); border:1px solid color-mix(in srgb, var(--text-color) 18%, transparent); border-radius:14px; padding:1rem; min-height:112px;}
+.metric-label {color:var(--text-color); opacity:.82; font-size:.82rem; font-weight:700;}
+.metric-value {color:var(--text-color); font-size:1.35rem; font-weight:850; margin-top:.25rem;}
+.section-heading {color:var(--text-color); font-size:1.35rem; font-weight:850;}
+.callout {background:var(--secondary-background-color); color:var(--text-color); border:1px solid color-mix(in srgb, var(--text-color) 16%, transparent); border-left:5px solid #e4b900; padding:1rem; border-radius:10px; line-height:1.65;}
 .stButton>button[kind="primaryFormSubmit"], .stFormSubmitButton>button {background:#df1674; border:0; color:white; font-weight:800;}
-.small-muted {color:#63718c; font-size:.82rem;}
+.small-muted {color:var(--text-color); opacity:.78; font-size:.82rem;}
+[data-testid="stMetricLabel"], [data-testid="stCaptionContainer"] {color:var(--text-color);}
 </style>
 """, unsafe_allow_html=True)
 
@@ -206,6 +208,122 @@ def show_public_page(db):
     st.caption("Pledges and payments are recorded separately. Only payments checked by the campaign administrator count towards the amount received.")
 
 
+
+def show_delete_tools(db, pledges, payments):
+    """Allow an authenticated administrator to remove selected test rows."""
+    with st.expander("🧹 Delete test records", expanded=False):
+        st.warning(
+            "Permanent action: only delete entries that you created for testing. "
+            "Do not delete genuine pledges or verified contributions. Deletion cannot be undone."
+        )
+        record_type = st.radio(
+            "Which test record do you want to remove?",
+            ["Payment record", "Pledge record"],
+            horizontal=True,
+            key="delete_record_type",
+        )
+
+        if record_type == "Payment record":
+            if payments.empty:
+                st.info("There are no payment records to delete.")
+                return
+
+            pledge_names = {}
+            if not pledges.empty:
+                pledge_names = dict(zip(pledges["id"].astype(str), pledges["full_name"].astype(str)))
+
+            payment_options = {}
+            for _, row in payments.iterrows():
+                payment_id = str(row.get("id", ""))
+                pledge_id = str(row.get("pledge_id", ""))
+                supporter = pledge_names.get(pledge_id, "Supporter record not found")
+                amount = money(row.get("amount", 0))
+                pay_date = str(row.get("payment_date", "Date not recorded"))
+                reference = str(row.get("transaction_reference") or "No transaction reference")
+                label = f"{pay_date} | {supporter} | {amount} | {reference} | ID {payment_id[:8]}"
+                payment_options[label] = payment_id
+
+            selected_label = st.selectbox(
+                "Select the payment record",
+                list(payment_options.keys()),
+                key="delete_payment_choice",
+            )
+            st.caption("Deleting this payment removes it from the received total and the associated pledge balance.")
+            confirmed = st.checkbox(
+                "I confirm this is a test payment and not a genuine contribution.",
+                key="confirm_delete_payment",
+            )
+            typed = st.text_input("Type DELETE to confirm", key="confirm_delete_payment_text")
+            if st.button(
+                "Permanently delete selected payment",
+                type="secondary",
+                disabled=not (confirmed and typed.strip() == "DELETE"),
+                key="delete_payment_button",
+            ):
+                try:
+                    db.table("payments").delete().eq("id", payment_options[selected_label]).execute()
+                    st.success("Selected payment record deleted. Fundraising totals will refresh now.")
+                    st.rerun()
+                except Exception as exc:
+                    st.error("The payment could not be deleted. Check database DELETE permission.")
+                    st.caption(str(exc))
+
+        else:
+            if pledges.empty:
+                st.info("There are no pledge records to delete.")
+                return
+
+            pledge_options = {}
+            for _, row in pledges.iterrows():
+                pledge_id = str(row.get("id", ""))
+                label = (
+                    f"{row.get('full_name', 'Unknown')} | {row.get('phone', 'No phone')} | "
+                    f"{money(row.get('pledge_amount', 0))} | ID {pledge_id[:8]}"
+                )
+                pledge_options[label] = pledge_id
+
+            selected_label = st.selectbox(
+                "Select the pledge record",
+                list(pledge_options.keys()),
+                key="delete_pledge_choice",
+            )
+            selected_pledge_id = pledge_options[selected_label]
+            linked_payments = 0
+            if not payments.empty and "pledge_id" in payments.columns:
+                linked_payments = int((payments["pledge_id"].astype(str) == selected_pledge_id).sum())
+
+            if linked_payments:
+                st.error(
+                    f"This pledge has {linked_payments} linked payment record(s). "
+                    "Delete the relevant test payment record(s) first. The pledge can only be deleted after it has no linked payments."
+                )
+            else:
+                st.caption("This pledge has no linked payment records. Deleting it removes its pledged amount from the campaign total.")
+
+            confirmed = st.checkbox(
+                "I confirm this is a test pledge and not a genuine supporter commitment.",
+                key="confirm_delete_pledge",
+                disabled=bool(linked_payments),
+            )
+            typed = st.text_input(
+                "Type DELETE PLEDGE to confirm",
+                key="confirm_delete_pledge_text",
+                disabled=bool(linked_payments),
+            )
+            if st.button(
+                "Permanently delete selected pledge",
+                type="secondary",
+                disabled=bool(linked_payments) or not (confirmed and typed.strip() == "DELETE PLEDGE"),
+                key="delete_pledge_button",
+            ):
+                try:
+                    db.table("pledges").delete().eq("id", selected_pledge_id).execute()
+                    st.success("Selected pledge record deleted. Campaign totals will refresh now.")
+                    st.rerun()
+                except Exception as exc:
+                    st.error("The pledge could not be deleted. Check database DELETE permission.")
+                    st.caption(str(exc))
+
 def show_admin_page(db):
     st.title("🔐 Campaign administration")
     if not st.session_state.get("admin_logged_in", False):
@@ -260,6 +378,11 @@ def show_admin_page(db):
             payment_submit = st.form_submit_button("Save verified payment", type="primary")
         if payment_submit:
             selected = pledge_options[chosen]
+            already_paid = int(paid_by_pledge.get(str(selected["id"]), 0))
+            remaining_on_pledge = max(int(selected["pledge_amount"]) - already_paid, 0)
+            if int(payment_amount) > remaining_on_pledge:
+                st.error(f"This payment is greater than the remaining pledge balance of {money(remaining_on_pledge)}.")
+                st.stop()
             try:
                 db.table("payments").insert({
                     "pledge_id": str(selected["id"]),
@@ -307,6 +430,9 @@ def show_admin_page(db):
         st.download_button("Download payment history (CSV)", payments.to_csv(index=False).encode("utf-8-sig"), "gods_canopy_payment_history.csv", "text/csv")
     else:
         st.caption("No payments have been recorded yet.")
+
+    st.divider()
+    show_delete_tools(db, pledges, payments)
 
 
 def main():
