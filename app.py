@@ -117,7 +117,7 @@ def show_public_page(db):
     with left:
         portrait = ASSETS / "mrs_alice_mugerwa.jpg"
         if portrait.exists():
-            st.image(str(portrait), use_container_width=True)
+            st.image(str(portrait), width="stretch")
     with middle:
         st.markdown('<div class="eyebrow">A call to stand together</div>', unsafe_allow_html=True)
         st.markdown('<div class="hero-title">God’s Canopy</div>', unsafe_allow_html=True)
@@ -126,7 +126,7 @@ def show_public_page(db):
     with right:
         logo = ASSETS / "gods_canopy_logo.png"
         if logo.exists():
-            st.image(str(logo), use_container_width=True)
+            st.image(str(logo), width="stretch")
 
     st.markdown("<div class='callout'><b>Dear Brethren,</b><br/>I humbly invite you to stand with me in faith, love and partnership as we expand God's Canopy Children's Center & Day Care at our new venue in Seguku. The school must vacate its current premises soon, and your support will help us prepare a safe, welcoming and nurturing place where children can learn, grow and thrive.</div>", unsafe_allow_html=True)
     st.write("")
@@ -157,7 +157,7 @@ def show_public_page(db):
         amount_text = st.text_input("Pledge amount (UGX) *", placeholder="e.g. 100000")
         method = st.radio("Preferred contribution channel", ["MTN Mobile Money", "Airtel Money", "Either / not decided"], horizontal=True)
         note = st.text_area("Optional message to Mrs Alice", max_chars=500, placeholder="Write a short encouragement (optional)")
-        submitted = st.form_submit_button("Submit my pledge", type="primary", use_container_width=True)
+        submitted = st.form_submit_button("Submit my pledge", type="primary", width="stretch")
 
     if submitted:
         errors = []
@@ -292,7 +292,7 @@ def show_admin_page(db):
             "balance": "Balance (UGX)", "payment_status": "Payment status",
             "preferred_method": "Preferred method", "id": "Pledge ID",
         })
-        st.dataframe(display, use_container_width=True, hide_index=True)
+        st.dataframe(display, width="stretch", hide_index=True)
         st.download_button("Download pledge register (CSV)", display.to_csv(index=False).encode("utf-8-sig"), "gods_canopy_pledge_register.csv", "text/csv")
     else:
         st.info("No pledge records yet.")
@@ -303,7 +303,7 @@ def show_admin_page(db):
         if not pledges.empty:
             name_map = dict(zip(pledges["id"].astype(str), pledges["full_name"]))
             payments["supporter"] = payments["pledge_id"].astype(str).map(name_map).fillna("Unknown")
-        st.dataframe(payments, use_container_width=True, hide_index=True)
+        st.dataframe(payments, width="stretch", hide_index=True)
         st.download_button("Download payment history (CSV)", payments.to_csv(index=False).encode("utf-8-sig"), "gods_canopy_payment_history.csv", "text/csv")
     else:
         st.caption("No payments have been recorded yet.")
@@ -312,10 +312,11 @@ def show_admin_page(db):
 def main():
     logo = ASSETS / "gods_canopy_logo.png"
 
-if logo.exists():
-    st.sidebar.image(str(logo), width="stretch")
+    # Display the logo when the asset is present; do not crash if it is absent.
+    if logo.exists():
+        st.sidebar.image(str(logo), width="stretch")
 
-st.sidebar.title("God's Canopy")
+    st.sidebar.title("God's Canopy")
     page = st.sidebar.radio("Navigate", ["Campaign & Make a Pledge", "Admin Dashboard"])
     db = get_supabase()
     if db is None:
