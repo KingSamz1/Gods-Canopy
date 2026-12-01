@@ -310,8 +310,12 @@ def show_admin_page(db):
 
 
 def main():
-    st.sidebar.image(str(ASSETS / "gods_canopy_logo.png"), use_container_width=True)
-    st.sidebar.title("God's Canopy")
+    logo = ASSETS / "gods_canopy_logo.png"
+
+if logo.exists():
+    st.sidebar.image(str(logo), width="stretch")
+
+st.sidebar.title("God's Canopy")
     page = st.sidebar.radio("Navigate", ["Campaign & Make a Pledge", "Admin Dashboard"])
     db = get_supabase()
     if db is None:
