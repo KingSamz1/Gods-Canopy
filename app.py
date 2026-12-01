@@ -310,7 +310,7 @@ def show_admin_page(db):
 
 
 def main():
-    logo = ASSETS / "gods_canopy_logo.png"
+logo = ASSETS / "gods_canopy_logo.png"
 
 if logo.exists():
     st.sidebar.image(str(logo), width="stretch")
