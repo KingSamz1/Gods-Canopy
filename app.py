@@ -190,7 +190,7 @@ def show_public_page(db):
                 pledge_ref = row.get("id", "submitted")
                 st.success("Thank you! Your pledge has been recorded.")
                 st.write(f"**Your pledge reference:** `{pledge_ref}`")
-                st.markdown(f"**Send your contribution to:**\n\n- MTN Mobile Money: **{MTN_NUMBER}**\n- : **{AIRTEL_NUMBER}**")
+                st.markdown(f"**Send your contribution to:**\n\n- MTN Mobile Money: **{MTN_NUMBER}**")
                 st.info("After paying, please send the Mobile Money confirmation to Miss Alice Jackie Mugerwa so the payment can be verified and recorded. Never share your Mobile Money PIN.")
             except Exception as exc:
                 st.error("We could not save your pledge. Please try again or contact Mrs Alice.")
@@ -198,11 +198,8 @@ def show_public_page(db):
 
     st.divider()
     st.markdown('<div class="section-heading">Send your contribution</div>', unsafe_allow_html=True)
-    p1, p2 = st.columns(2)
-    with p1:
-        st.markdown(f"**🟡 MTN Mobile Money**\n\n### {MTN_NUMBER}")
-    with p2:
-        st.markdown(f"**🔴 Airtel Money**\n\n### {AIRTEL_NUMBER}")
+    st.markdown(f"**🟡 MTN Mobile Money**\n\n### {MTN_NUMBER}")
+    st.markdown(f"**WhatsApp or call:** {MTN_NUMBER}")
     st.markdown(f"**WhatsApp or call:** {MTN_NUMBER}")
     st.caption("Pledges and payments are recorded separately. Only payments checked by the campaign administrator count towards the amount received.")
 
